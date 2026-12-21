@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>乐铺XR · 头显预览</title><link rel="icon" href="/static/logo.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b111a;color:#dce6f2;
+    font:15px/1.6 "Microsoft YaHei",system-ui}
+  #c{display:block;width:100%;height:100%}
+  .hud{position:fixed;left:16px;top:14px;background:#101a28cc;border:1px solid #24344e;
+    border-radius:14px;padding:12px 14px;backdrop-filter:blur(6px);max-width:340px}
+  .hud h1{margin:0 0 4px;font-size:16px}
+  .hud .sub{color:#8ea3bd;font-size:12px;margin-bottom:10px}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  button{cursor:pointer;border:0;border-radius:9px;padding:7px 13px;font-size:14px;font-weight:600;
+    background:#2f6df6;color:#fff}
+  button.ghost{background:#22314a}
+  select{background:#0d141f;color:#e8f0fa;border:1px solid #2a3a55;border-radius:9px;padding:7px 9px;
+    font-size:14px;max-width:200px}
+  #st{position:fixed;left:16px;bottom:14px;color:#8ea3bd;font-size:12px;background:#101a28cc;
+    border:1px solid #24344e;border-radius:10px;padding:6px 10px}
+  #note{position:fixed;right:16px;bottom:14px;color:#6d829c;font-size:12px;text-align:right}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <h1><img src="/static/logo.png" alt="" style="width:26px;height:26px;border-radius:7px;vertical-align:-6px;margin-right:7px">头显里长这样</h1>
+  <div class="sub">视角 = 头显里站着的那个人（眼高 1.45m），鼠标左键拖动可转头观察</div>
+  <div class="btns">
+    <button class="ghost" id="prev">◀ 上一件</button>
+    <select id="pick"></select>
+    <button class="ghost" id="next">下一件 ▶</button>
+    <button id="reset">回到头显视角</button>
+  </div>
+</div>
+<div id="st">载入中…</div>
+<div id="note">信息卡在右前方 0.8m · 人偶在正前方 0.98m</div>
+
+<script type="importmap">
+{"imports":{"three":"/static/three.module.js","three/addons/":"/static/addons/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { VRMLoaderPlugin, VRMUtils } from '/static/three-vrm.module.js';
+
+const $ = id => document.getElementById(id);
+const st = $('st');
+
+const renderer = new THREE.WebGLRenderer({canvas: $('c'), antialias: true, alpha: false});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x141a24);
+scene.fog = new THREE.Fog(0x141a24, 3.2, 9);
+
+// 地面网格 = 你脚下 1 米一格，方便看距离
+const grid = new THREE.GridHelper(12, 12, 0x2a3a55, 0x1d2837);
+grid.position.y = 0;
+scene.add(grid);
+
+// 灯光：展厅顶灯 + 前方补光
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x2a2f3a, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 1.9);
+key.position.set(0.8, 2.4, 1.2);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xcfe0ff, 0.9);
+fill.position.set(-1.2, 1.6, -1.0);
+scene.add(fill);
+
+const camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.02, 60);
+const EYE = new THREE.Vector3(0, 1.45, 0.10);
+const LOOK = new THREE.Vector3(0.26, 0.94, -1.05);
+camera.position.copy(EYE);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(LOOK);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 0.15;
+controls.maxDistance = 8;
+controls.update();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ── 价签 ────────────────────────────────────────────────
+function labelTexture(title, price) {
+  const W = 512, H = 256, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(12,20,32,0.92)';
+  const r = 42;
+  g.beginPath();
+  g.moveTo(r, 0); g.lineTo(W - r, 0); g.quadraticCurveTo(W, 0, W, r);
+  g.lineTo(W, H - r); g.quadraticCurveTo(W, H, W - r, H);
+  g.lineTo(r, H); g.quadraticCurveTo(0, H, 0, H - r);
+  g.lineTo(0, r); g.quadraticCurveTo(0, 0, r, 0);
+  g.fill();
+  g.strokeStyle = '#3f6ba8'; g.lineWidth = 6; g.stroke();
+  g.textAlign = 'center';
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 96px "Microsoft YaHei",sans-serif';
+  g.fillText(title, W / 2, 118, W - 60);
+  g.fillStyle = '#8cf0ce';
+  g.font = 'bold 74px "Microsoft YaHei",sans-serif';
+  g.fillText(price, W / 2, 210, W - 60);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+let priceSprite = null;
+function showLabel(title, price, y) {
+  if (priceSprite) { scene.remove(priceSprite); priceSprite.material.map.dispose(); priceSprite.material.dispose(); }
+  const mat = new THREE.SpriteMaterial({map: labelTexture(title, price), transparent: true, depthWrite: false});
+  priceSprite = new THREE.Sprite(mat);
+  priceSprite.scale.set(0.24, 0.12, 1);
+  priceSprite.position.set(0, y, -0.98);
+  scene.add(priceSprite);
+}
+
+// ── 右侧信息卡（和头显里那块板一个尺寸/位置） ──────────────────
+function cardTexture(it) {
+  const W = 1000, H = 2500, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#0f1826';
+  g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#2a3a55'; g.lineWidth = 12;
+  g.strokeRect(6, 6, W - 12, H - 12);
+
+  g.textAlign = 'center';
+  g.fillStyle = '#8ea3bd';
+  g.font = '52px "Microsoft YaHei",sans-serif';
+  g.fillText('商品信息', W / 2, 150);
+
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 120px "Microsoft YaHei",sans-serif';
+  g.fillText(it.title || '未命名', W / 2, 330, W - 120);
+
+  g.fillStyle = '#8cf0ce';
+  g.font = 'bold 96px "Microsoft YaHei",sans-serif';
+  g.fillText(it.price || '面议', W / 2, 490);
+
+  g.fillStyle = '#c7d6ea';
+  g.font = '50px "Microsoft YaHei",sans-serif';
+  const desc = (it.desc || '（还没写介绍）');
+  wrap(g, desc, W / 2, 620, W - 160, 78, 6);
+
+  g.strokeStyle = '#2a3a55'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(60, 1180); g.lineTo(W - 60, 1180); g.stroke();
+
+  g.fillStyle = '#8ea3bd'; g.font = '46px "Microsoft YaHei",sans-serif';
+  g.fillText('这件自己的闲鱼链接', W / 2, 1260);
+  g.fillStyle = it.link ? '#8cf0ce' : '#5d7590';
+  g.font = '40px "Microsoft YaHei",sans-serif';
+  wrap(g, it.link || '（空 = 用全店链接）', W / 2, 1330, W - 160, 56, 3);
+
+  // 两个卖货按钮
+  const bw = (W - 180) / 2;
+  btn(g, 60, 1750, bw, 170, '去闲鱼交易', '#ff6a00');
+  btn(g, 60 + bw + 60, 1750, bw, 170, '去 B站小店', '#00a1d6');
+
+  g.fillStyle = '#5d7590'; g.font = '42px "Microsoft YaHei",sans-serif';
+  g.fillText('（预览是示意，真机上字更清楚）', W / 2, H - 120);
+
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+function wrap(g, text, cx, y, maxW, lh, maxLines) {
+  const chars = [...text];
+  let line = '', n = 0;
+  for (const ch of chars) {
+    const test = line + ch;
+    if (g.measureText(test).width > maxW && line) {
+      g.fillText(line, cx, y + n * lh); line = ch; n++;
+      if (n >= maxLines) { g.fillText(line + '…', cx, y + n * lh); return; }
+    } else line = test;
+  }
+  if (line) g.fillText(line, cx, y + n * lh);
+}
+function btn(g, x, y, w, h, text, color) {
+  g.fillStyle = color;
+  const r = 36;
+  g.beginPath();
+  g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.font = 'bold 54px "Microsoft YaHei",sans-serif';
+  g.textAlign = 'center';
+  g.fillText(text, x + w / 2, y + h / 2 + 22);
+}
+
+const CARD_W = 0.40, CARD_H = 1.00;
+const cardMat = new THREE.MeshBasicMaterial({transparent: true});
+const card = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), cardMat);
+card.position.set(0.80, 0.62, -1.20);
+card.rotation.y = THREE.MathUtils.degToRad(-16);
+scene.add(card);
+function setCard(it) {
+  if (cardMat.map) cardMat.map.dispose();
+  cardMat.map = cardTexture(it);
+  cardMat.needsUpdate = true;
+}
+
+// ── 载入商品 ────────────────────────────────────────────
+const loader = new GLTFLoader();
+loader.register(p => new VRMLoaderPlugin(p));
+
+let items = [], cur = 0, current = null, vrm = null;
+const clock = new THREE.Clock();
+
+function clearCurrent() {
+  if (!current) return;
+  scene.remove(current);
+  current.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      ms.forEach(m => { Object.values(m).forEach(v => v && v.isTexture && v.dispose()); m.dispose(); });
+    }
+  });
+  current = null; vrm = null;
+}
+
+// 把手放下来：先按 -76/+76 试，手比头高就反过来（不同作者的 VRM 手臂轴向不一样）
+function restArms(vrm, obj) {
+  const hb = vrm && vrm.humanoid;
+  if (!hb || !hb.getNormalizedBoneNode) return;
+  const L = hb.getNormalizedBoneNode('leftUpperArm');
+  const R = hb.getNormalizedBoneNode('rightUpperArm');
+  if (!L || !R) return;
+  const H = hb.getNormalizedBoneNode('head');
+  const qL = L.quaternion.clone(), qR = R.quaternion.clone();
+  const apply = sign => {
+    L.quaternion.copy(qL); R.quaternion.copy(qR);
+    L.rotation.z += THREE.MathUtils.degToRad(-76 * sign);
+    R.rotation.z += THREE.MathUtils.degToRad(76 * sign);
+    obj.updateMatrixWorld(true);
+  };
+  const wy = nodes => {
+    const p = new THREE.Vector3();
+    let y = 0, n = 0;
+    nodes.forEach(b => { if (b) { b.getWorldPosition(p); y += p.y; n++; } });
+    return n ? y / n : 0;
+  };
+  const hands = [hb.getNormalizedBoneNode('leftHand'), hb.getNormalizedBoneNode('rightHand')];
+  const head = (H ? [H] : [L]);
+  apply(1);
+  if (wy(hands) > wy(head)) apply(-1);
+}
+
+function loadItem(i) {
+  if (!items.length) return;
+  cur = (i + items.length) % items.length;
+  const it = items[cur];
+  $('pick').value = String(cur);
+  setCard(it);
+  clearCurrent();
+
+  const file = (it.path || '').split(/[\\/]/).pop();
+  st.textContent = '正在载入 ' + it.title + '（' + file + '）…';
+
+  loader.load('/model?f=' + encodeURIComponent(file), gltf => {
+    const obj = gltf.scene;
+    if (gltf.userData.vrm) {
+      vrm = gltf.userData.vrm;
+      VRMUtils.removeUnnecessaryVertices(obj);
+      VRMUtils.rotateVRM0(vrm);
+      obj.rotation.y = Math.PI;              // 和头显一样：正脸朝观众
+      restArms(vrm, obj);                    // 和头显一样把手放下来，不是 T 字站着
+      vrm.update(0);
+    }
+    scene.add(obj);
+    current = obj;
+
+    // 按身高 0.62m 摆，脚踩 y=0.39 的台子（与头显一致）
+    const box = new THREE.Box3().setFromObject(obj);
+    const size = new THREE.Vector3(); box.getSize(size);
+    const s = size.y > 0.0001 ? 0.62 / size.y : 1;
+    obj.scale.setScalar(s);
+    const box2 = new THREE.Box3().setFromObject(obj);
+    const c = new THREE.Vector3(); box2.getCenter(c);
+    const baseY = 0.39;
+
+    // 电脑后台里填的摆放：偏移 / 大小倍数 / 朝向
+    const posX = it.posX || 0, posY = it.posY || 0, posZ = it.posZ || 0;
+    const k = (it.scaleK && it.scaleK > 0) ? it.scaleK : 1;
+    obj.position.set(
+      -c.x * k + posX,
+      baseY - box2.min.y + posY,
+      -0.98 - c.z * k + posZ
+    );
+    obj.scale.setScalar(s * k);
+    if (it.rotY !== null && it.rotY !== undefined) obj.rotation.y = THREE.MathUtils.degToRad(it.rotY);
+
+    const h = size.y * s * k;
+    showLabel(it.title, it.price, baseY + h + 0.075);
+    st.textContent = '已载入 ' + it.title + ' · 第 ' + (cur + 1) + '/' + items.length + ' 件 · 高 ' + h.toFixed(2) + 'm';
+  }, ev => {
+    if (ev.total) st.textContent = '载入中 ' + Math.round(ev.loaded / ev.total * 100) + '%';
+  }, err => {
+    st.textContent = '载入失败：' + ((it.path || '').split(/[\\/]/).pop()) + ' —— ' + err;
+  });
+}
+
+fetch('/api/catalog').then(r => r.json()).then(d => {
+  items = d.items || [];
+  $('pick').innerHTML = items.map((it, i) => `<option value="${i}">${i + 1}. ${it.title}</option>`).join('');
+  if (!items.length) { st.textContent = '店里还没有商品，先去后台加一件'; setCard({title: '空店', price: '—', desc: '还没有商品'}); return; }
+  const q = new URLSearchParams(location.search).get('i');
+  loadItem(q === null ? 0 : parseInt(q, 10) || 0);
+}).catch(e => st.textContent = '拿不到商品清单：' + e);
+
+$('prev').onclick = () => loadItem(cur - 1);$('next').onclick = () => loadItem(cur + 1);
+$('pick').onchange = e => loadItem(parseInt(e.target.value, 10));
+$('reset').onclick = () => { camera.position.copy(EYE); controls.target.copy(LOOK); controls.update(); };
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') loadItem(cur - 1);
+  if (e.key === 'ArrowRight') loadItem(cur + 1);
+});
+
+// 在后台改完价格/链接/摆放，切回这个窗口自动刷新
+addEventListener('focus', async () => {
+  try {
+    const d = await (await fetch('/api/catalog')).json();
+    const nw = d.items || [];
+    const changed = nw.length !== items.length || nw.some((x, i) => x.title !== items[i].title);
+    items = nw;
+    $('pick').innerHTML = items.map((it, i) => `<option value="${i}">${i + 1}. ${it.title}</option>`).join('');
+    if (changed) loadItem(Math.min(cur, Math.max(0, items.length - 1)));
+    else if (items[cur]) setCard(items[cur]);
+  } catch (e) {}
+});
+
+(function loop() {
+  requestAnimationFrame(loop);
+  const dt = clock.getDelta();
+  if (vrm) vrm.update(dt);
+  controls.update();
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>

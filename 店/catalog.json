@@ -1,0 +1,67 @@
+[
+ {
+  "title": "孟子",
+  "price": "面议",
+  "desc": "孟子 · 战国思想家，正常比例（VRM 可掰关节）",
+  "link": "",
+  "path": "/sdcard/Android/data/com.itemshop.app/files/shop/孟子.vrm",
+  "idx": 0,
+  "rotY": 0.0
+ },
+ {
+  "title": "诸葛亮",
+  "price": "面议",
+  "desc": "诸葛亮 · 羽扇纶巾（VRM 可掰关节）",
+  "link": "",
+  "path": "/sdcard/Android/data/com.itemshop.app/files/shop/诸葛亮.vrm",
+  "idx": 1
+ },
+ {
+  "title": "梁惠王",
+  "price": "面议",
+  "desc": "梁惠王 · 战国君主（VRM 可掰关节）",
+  "link": "",
+  "path": "/sdcard/Android/data/com.itemshop.app/files/shop/梁惠王.vrm",
+  "idx": 2
+ },
+ {
+  "title": "齐宣王",
+  "price": "面议",
+  "desc": "齐宣王 · 战国君主（VRM 可掰关节）",
+  "link": "",
+  "path": "/sdcard/Android/data/com.itemshop.app/files/shop/齐宣王.vrm",
+  "idx": 3
+ },
+ {
+  "title": "士兵",
+  "price": "面议",
+  "desc": "战国士兵 · 带盔（VRM 可掰关节）",
+  "link": "",
+  "path": "/sdcard/Android/data/com.itemshop.app/files/shop/士兵.vrm",
+  "idx": 4
+ },
+ {
+  "title": "宫女A",
+  "price": "面议",
+  "desc": "战国宫女 A（VRM 可掰关节）",
+  "link": "",
+  "path": "/sdcard/Android/data/com.itemshop.app/files/shop/宫女A.vrm",
+  "idx": 5
+ },
+ {
+  "title": "书生",
+  "price": "面议",
+  "desc": "战国书生（VRM 可掰关节）",
+  "link": "",
+  "path": "/sdcard/Android/data/com.itemshop.app/files/shop/书生.vrm",
+  "idx": 6
+ },
+ {
+  "title": "白娘子",
+  "price": "面议",
+  "desc": "白娘子（VRM 可掰关节）",
+  "link": "",
+  "path": "/sdcard/Android/data/com.itemshop.app/files/shop/白娘子.vrm",
+  "idx": 7
+ }
+]

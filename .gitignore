@@ -1,0 +1,8 @@
+# 商品模型与备份（体积大，不进仓库）
+店/models/
+店/_前任商品备份_*/
+店/*.log
+__pycache__/
+*.pyc
+run.log
+run.err
